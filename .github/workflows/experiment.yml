@@ -1,0 +1,28 @@
+name: Reconstruction experiment
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deterministic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: mkdir -p ext && vcs import --input dependencies.repos ext
+      - run: python modules/experiment/run.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reconstruction-evidence
+          path: build/
+          if-no-files-found: warn

@@ -1,0 +1,3 @@
+# Agent guidance
+
+Read README.md, docs/design.md and canonical main:docs/plan.md. Inspect current GitHub issues, branches and CI. English repository documentation; Dutch user interaction. Keep this experiment isolated. Pin external repositories with vcs2l; do not copy production implementations or original target Forge code. Distinguish measured equivalence, native feature preservation and recovered design intent. Unsupported cases must be explicit, not silently approximated. Never execute unreviewed local AI output. Main plus temporary branches; generated evidence belongs in build/ and CI artifacts. No production changes without a separate qualified decision.
