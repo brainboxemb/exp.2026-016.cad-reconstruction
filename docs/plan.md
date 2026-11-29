@@ -5,7 +5,7 @@ Canonical unfinished work on main. Completed measurements live in docs/results/,
 ## Deterministic reconstruction
 
 - #1: extend the qualified Wall Hook measurement baseline to independent surface/mesh equivalence checks and native parameter-edit tests. Do not equate exact baseline measurements with recovered editable design intent.
-- Qualify a simple fixture and then Center Coupler. Report unsupported arcs, constraints, expression dependencies and patterns explicitly; extend only generic, evidence-backed mappings.
+- #5: qualify the current native Center Coupler and a historical larger Middle Coupler reference-mark candidate. Identify actual repeated marks and native pattern features by inspection; do not assume the two saves differ only in marking options. Preserve separate source pins, coverage reports, previews and Forge comparison outcomes. Extend generic arc/profile/extrusion/pattern mappings, with Wall Hook as regression gate. Report unsupported cases explicitly.
 
 ## Small AI tasks and provider comparison
 

@@ -38,3 +38,7 @@ python modules/ai/ask.py --task build/wall-hook/ai/tasks/holefeature/task.json -
 ```
 
 For Ollama, set provider: ollama and a local model in ai.yml; omit --reply. The same validated output contract applies. One task per command, no automatic retries. See [Wall Hook results](docs/results/001-wall-hook.md) for the deterministic baseline.
+
+## Multiple native cases
+
+The default experiment includes Wall Hook (required pass), Center Coupler and a historical Middle Coupler candidate (research: explicit unsupported status allowed, unexpected errors fail). `python modules/experiment/run.py --case center-coupler` selects one case. Use a fresh build directory. Each case has an immutable catalog source and verified hash in cases/. The historical save is a candidate for reference markings, not a proven same-model toggle pair. Read coverage.json and deterministic/comparison.json for actual evidence; a research-only unsupported status is not a reconstruction pass.
