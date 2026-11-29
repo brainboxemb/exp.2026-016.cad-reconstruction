@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
+import sys
+import tempfile
 from urllib.request import urlopen
 import yaml
 
@@ -26,6 +29,15 @@ def main():
     if hashlib.sha256(data).hexdigest() != case["sha256"]:
         raise ValueError("Source download hash mismatch")
     (folder / "baseline/model.sc").write_bytes(data)
+    # Build wheels from temporary copies; setuptools may write egg-info.
+    wheel_dir = root / "build" / "wheels"
+    wheel_dir.mkdir()
+    with tempfile.TemporaryDirectory() as work:
+        for name, subdir in (("forge", "cadlib"), ("analyzer", "."), ("verification", ".")):
+            source = root / "ext" / name / subdir
+            copy = Path(work) / name
+            shutil.copytree(source, copy, ignore=shutil.ignore_patterns(".git", "build", "__pycache__", "*.egg-info"))
+            subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(wheel_dir), str(copy)], check=True)
     image = config["image"]
     subprocess.run(["docker","pull",image], check=True)
     # Use installed pinned packages, never import target-model source.
@@ -33,7 +45,7 @@ def main():
     if hasattr(os,"getuid"):
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     command += [image, "sh", "-ec",
-        'python -m pip install --target /tmp/recon /project/ext/forge/cadlib /project/ext/analyzer /project/ext/verification && '
+        'python -m pip install --target /tmp/recon /output/wheels/*.whl && '
         'PYTHONPATH=/tmp/recon python /project/modules/experiment/native.py /output/wall-hook /project/cases/wall-hook.json']
     subprocess.run(command, check=True)
 
