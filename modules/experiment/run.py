@@ -1,5 +1,5 @@
 """Materialize one immutable native input and launch native experiment."""
-import hashlib
+import argparse
 import json
 import os
 from pathlib import Path
@@ -9,9 +9,13 @@ import sys
 import tempfile
 from urllib.request import urlopen
 import yaml
+from cases import materialize
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--case', action='append', dest='cases')
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     deps = yaml.safe_load((root / "dependencies.repos").read_text())["repositories"]
     for name, spec in deps.items():
@@ -20,15 +24,12 @@ def main():
         if sha != spec["version"] or subprocess.check_output(["git","-C",str(path),"status","--porcelain"], text=True).strip():
             raise ValueError(f"External checkout is not the clean pinned revision: {name}")
     config = yaml.safe_load((root / "runtime.yml").read_text())["solidcraft"]
-    case_path = root / "cases/wall-hook.json"
-    case = json.loads(case_path.read_text())
-    folder = root / "build" / case["id"]
-    (folder / "baseline").mkdir(parents=True, exist_ok=False)
-    url = f"https://raw.githubusercontent.com/{case['repository']}/{case['commit']}/{case['path']}"
-    data = urlopen(url, timeout=60).read()
-    if hashlib.sha256(data).hexdigest() != case["sha256"]:
-        raise ValueError("Source download hash mismatch")
-    (folder / "baseline/model.sc").write_bytes(data)
+    selected = args.cases or ["wall-hook", "center-coupler", "middle-coupler-historical"]
+    available = {p.stem:p for p in (root/"cases").glob("*.json")}
+    if len(set(selected)) != len(selected) or not set(selected) <= available.keys():
+        raise ValueError("Unknown or duplicate case selection")
+    for name in selected:
+        materialize(available[name],root/"build"/name,lambda url:urlopen(url,timeout=120).read())
     # Build wheels from temporary copies; setuptools may write egg-info.
     wheel_dir = root / "build" / "wheels"
     wheel_dir.mkdir()
@@ -46,7 +47,8 @@ def main():
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     command += [image, "sh", "-ec",
         'python -m pip install --target /tmp/recon /output/wheels/*.whl && '
-        'PYTHONPATH=/tmp/recon python /project/modules/experiment/native.py /output/wall-hook /project/cases/wall-hook.json']
+        'for name do PYTHONPATH=/tmp/recon python /project/modules/experiment/native.py "/output/$name" "/output/$name/case.json" || exit $?; done',
+        "reconstruction", *selected]
     subprocess.run(command, check=True)
 
 
