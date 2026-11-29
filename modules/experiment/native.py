@@ -10,8 +10,9 @@ from scpf.headless import run_document
 from converter import translate, Unsupported
 from coverage import summarize
 from compare import compare
-from surface import measure
+from surface import measure, export_stl, compare_surfaces, load_mesh
 from recognition import analyze
+from improvement import author, metrics, edit_diameter
 from prompt import prepare
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ai'))
 from tasks import write_tasks
@@ -22,6 +23,66 @@ def inspect(native, folder):
     result = report(folder / "capture", folder / "report")
     run_cli("solidcraft-cli", ["snapshot", str(native), "--out", str(folder / "preview.png"), "--no-grid", "--no-axes"])
     return result
+
+
+def replay_candidate(source, folder):
+    folder.mkdir()
+    model = folder / "model.py"
+    model.write_text(source, encoding="utf-8")
+    compiled = run_script(model)
+    write_json(folder / "compiled.json", compiled)
+    run_document(compiled, save=folder / "model.sc", results_out=folder / "results.json",
+                 replay_log_out=folder / "replay-log.json")
+    return inspect(folder / "model.sc", folder)
+
+
+def qualify_improvement(before, baseline, source, recognition, folder):
+    """Qualify one authored candidate separately from the baseline gate."""
+    result = {"status": "blocked"}
+    try:
+        candidate, assumptions = author(source, recognition)
+        improved = folder / "improved"
+        after = replay_candidate(candidate, improved)
+        result.update(
+            assumptions=assumptions, baseline_metrics=metrics(source),
+            candidate_metrics=metrics(candidate),
+            native_feature_counts={"source": len(before["features"]),
+                                   "candidate": len(after["features"])},
+            native_comparison=compare(before, after),
+        )
+        mesh, response = export_stl(improved / "model.sc", improved, run_cli)
+        surface = compare_surfaces(load_mesh(baseline / "model.stl"), load_mesh(mesh))
+        surface["candidate_export"] = response
+        write_json(improved / "surface-comparison.json", surface)
+        result["surface_status"] = surface["status"]
+        if result["native_comparison"]["status"] != "pass" or surface["status"] != "pass":
+            result["status"] = "different"
+        else:
+            edited, old, new = edit_diameter(candidate)
+            edited_report = replay_candidate(edited, folder / "improved-diameter-edit")
+            params = {p["name"]: p for p in edited_report["parameters"]}
+            tail = [e["detail"] for e in edited_report["features"][-48:]]
+            radius_values = [params[i["param"]]["value"] for d in tail
+                             if d["type_name"] == "CylinderFeature"
+                             for i in d["inputs"] if i["label"] == "Radius"]
+            a, b = after["bodies"][0], edited_report["bodies"][0]
+            edit_checks = {
+                "all_24_radii_follow_parameter": len(radius_values) == 24 and
+                    all(abs(v - new/2) < 1e-8 for v in radius_values),
+                "body_count_unchanged": len(edited_report["bodies"]) == len(after["bodies"]),
+                "closed_body": b["closed"] is True,
+                "shell_count_unchanged": a["kernel"]["shells"] == b["kernel"]["shells"],
+                "volume_decreases": b["volume_mm3"] < a["volume_mm3"],
+                "feature_count_unchanged": len(edited_report["features"]) == len(after["features"]),
+            }
+            result["parameter_edit"] = {"old_diameter_mm": old, "new_diameter_mm": new,
+                "checks": edit_checks, "observed_radii_mm": radius_values,
+                "volume_before_mm3": a["volume_mm3"], "volume_after_mm3": b["volume_mm3"]}
+            result["status"] = "pass" if all(edit_checks.values()) else "different"
+    except Exception as exc:
+        result.update(status="blocked", error=f"{type(exc).__name__}: {exc}")
+    write_json(folder / "improvement-comparison.json", result)
+    print("IMPROVEMENT_RESULT", json.dumps(result), flush=True)
 
 
 def main():
@@ -83,8 +144,10 @@ def main():
         surface = measure(baseline, route, run_cli)
         write_json(route / "surface-comparison.json", surface)
         print("SURFACE_RESULT", case["id"], json.dumps({k:surface[k] for k in ("status","source_to_candidate","candidate_to_source")}), flush=True)
+        if case["id"] == "middle-coupler-historical" and surface["status"] == "pass":
+            qualify_improvement(before, baseline, source, recognition, folder)
         if sha256(native) != case["sha256"]:
-            raise RuntimeError("Baseline changed during mesh export")
+            raise RuntimeError("Baseline changed during mesh export or improvement")
     if comparison["status"] == "blocked" or (case.get("mode","gate") == "gate" and comparison["status"] != "pass"):
         raise SystemExit(1)
 
