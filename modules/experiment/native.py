@@ -11,6 +11,7 @@ from converter import translate, Unsupported
 from coverage import summarize
 from compare import compare
 from surface import measure
+from recognition import analyze
 from prompt import prepare
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ai'))
 from tasks import write_tasks
@@ -35,6 +36,13 @@ def main():
     coverage = summarize(before)
     write_json(folder / "coverage.json", coverage)
     print("CASE_COVERAGE", case["id"], json.dumps({k:coverage[k] for k in ("feature_count","feature_types","sketch_count","curve_types")}), "patterns",len(coverage["native_patterns"]),"mark candidates",len(coverage["named_mark_candidates"]),flush=True)
+    recognition = analyze(before)
+    write_json(folder / "recognition.json", recognition)
+    print("DESIGN_RECOGNITION", case["id"], json.dumps({
+        "groups": [{"kind": g["kind"], "members": len(g["members"]),
+                    "runs": g["regular_runs"]} for g in recognition["groups"]],
+        "skipped": recognition["skipped"],
+    }), flush=True)
     tasks = write_tasks(before, folder / "ai/tasks")
     print("AI_TASKS", json.dumps(tasks), flush=True)
     start = time.monotonic()
