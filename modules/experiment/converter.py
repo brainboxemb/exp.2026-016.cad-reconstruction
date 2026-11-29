@@ -155,7 +155,8 @@ def translate(snapshot):
             a, anchor = axes[axis]
             pos = vector(d["base"], 3)
             diameter, height = scalar(detail, "Radius", 2), scalar(detail, "Height")
-            append(detail, f"body = body - Cylinder(d={diameter}, h={height}, axis=Axis.{a}, anchor=Anchor.{anchor}).at{pos!r}")
+            coords = ", ".join(repr(x) for x in pos)
+            append(detail, f"body = body - Cylinder(d={diameter}, h={height}, axis=Axis.{a}).at({coords}, anchor=Anchor.{anchor})")
         elif kind == "HoleFeature":
             target_ok(d)
             pos, direction = vector(d["position"], 3), vector(d["direction"], 3)
