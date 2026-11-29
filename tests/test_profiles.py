@@ -18,6 +18,17 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ProfileError):
             regions(sketch)
 
+    def test_preserve_native_three_point_arc(self):
+        sketch={"curves":[{"id":"a","type":"arc","start_at":[1,0],"end_at":[-1,0],"center_at":[0,0],"radius":1},
+                          {"id":"l","type":"line","start_at":[-1,0],"end_at":[1,0]}],
+                "profiles":[{"curves":["a","l"],"area_mm2":math.pi/2,"holes":[]}],
+                "points":[{"at":[0,1],"fixed":True}],
+                "constraints":[{"type":"point_on_curve","c":0,"p":0}]}
+        self.assertEqual(regions(sketch)[0][1][0],("through",(-1,0),(0,1)))
+        sketch["points"][0]["at"]=[0,-1]
+        with self.assertRaises(ProfileError):
+            regions(sketch)
+
     def test_native_expression_subset(self):
         params={"mid":{"value":80,"unit":"mm"}}
         self.assertEqual(evaluate("-(mid - mid + 14.5 mm)",params),-14.5)

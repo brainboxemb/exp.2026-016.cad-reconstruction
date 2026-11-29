@@ -122,6 +122,12 @@ def translate(snapshot):
                 offset = ", offset=" + scalar(detail,"Offset")
                 native_offset = params[next(p["param"] for p in detail["inputs"] if p["label"]=="Offset")]["value"]
                 origin[axis] = native_offset
+                # The inspected frame is the actual kernel placement. Preserve its
+                # full precision rather than the rounded display parameter.
+                if abs(frame["origin"][axis]-native_offset)>1e-8:
+                    raise Unsupported("Offset differs from measured frame")
+                fields[-1] = fields[-1].split(" = ",1)[0] + " = " + repr(number(frame["origin"][axis]))
+                origin[axis] = frame["origin"][axis]
             if dist(frame["origin"],origin)>1e-8 or frame["x_dir"] != x or frame["y_dir"] != y:
                 raise Unsupported("Unexpected native sketch frame")
             variable = f"s{detail['id']}"

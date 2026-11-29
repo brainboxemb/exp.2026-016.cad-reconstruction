@@ -23,6 +23,17 @@ def regions(sketch):
     if not profiles or len(curves) != len(sketch["curves"]):
         raise ProfileError("Missing or duplicate profile geometry")
     used = set()
+    through_points = {}
+    for constraint in sketch.get('constraints', []):
+        if constraint.get('type') != 'point_on_curve':
+            continue
+        ci, pi = constraint.get('c'), constraint.get('p')
+        points = sketch.get('points', [])
+        if type(ci) is not int or type(pi) is not int or not 0 <= ci < len(sketch['curves']) or not 0 <= pi < len(points):
+            raise ProfileError('Invalid native point-on-curve references')
+        curve = sketch['curves'][ci]
+        if curve['type'] == 'arc' and points[pi].get('fixed'):
+            through_points.setdefault(curve['id'], []).append(point(points[pi]['at']))
     result = []
     for p in profiles:
         ids = p["curves"]
@@ -65,7 +76,18 @@ def regions(sketch):
                 if angle < 1e-9 or 2*pi-angle < 1e-9:
                     raise ProfileError("Degenerate arc")
                 contribution += r*r*(angle-sin(angle))/2
-                segments.append(("arc",target,center,rev))
+                candidates = [q for q in through_points.get(c["id"],[])
+                              if dist(q,a)>1e-8 and dist(q,b)>1e-8]
+                if len(candidates)>1:
+                    raise ProfileError("Multiple native arc through points")
+                if candidates:
+                    q=candidates[0]
+                    partial=(atan2(q[1]-center[1],q[0]-center[0])-atan2(a[1]-center[1],a[0]-center[0]))%(2*pi)
+                    if not isclose(dist(q,center),r,abs_tol=1e-8,rel_tol=1e-9) or not 0<partial<angle:
+                        raise ProfileError("Native through point contradicts measured arc")
+                    segments.append(("through",target,q))
+                else:
+                    segments.append(("arc",target,center,rev))
             current = target
             area += -contribution if rev else contribution
         if not isclose(abs(area),p["area_mm2"],abs_tol=1e-5,rel_tol=1e-9):
@@ -89,6 +111,8 @@ def emit(sketch, variable, plane):
             for segment in segments:
                 if segment[0]=="line":
                     lines.append(f"profile.line_to({segment[1]!r})")
+                elif segment[0]=="through":
+                    lines.append(f"profile.arc_through_to({segment[1]!r}, through={segment[2]!r})")
                 else:
                     _,end,center,clockwise=segment
                     lines.append(f"profile.arc_center_to({end!r}, center={center!r}, clockwise={clockwise!r})")
