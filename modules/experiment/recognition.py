@@ -125,7 +125,14 @@ def _describe(detail, sketches, params, positions):
         inputs.append({"id": p["name"], "label": item["label"], "unit": p["unit"],
                        "value": _numeric(p["value"]), "expression": expression,
                        "referenced_parameter_names": refs})
-    dimensions = tuple(sorted((p["label"], p["unit"], p["value"]) for p in inputs))
+    # Placement inputs must not split otherwise identical cutter shapes.
+    shape_labels = {
+        "ExtrudeFeature": {"Distance"},
+        "CylinderFeature": {"Radius", "Height"},
+        "ConeFeature": {"Radius", "Top radius", "Height"},
+    }[kind]
+    dimensions = tuple(sorted((p["label"], p["unit"], p["value"]) for p in inputs
+                              if p["label"] in shape_labels))
     sketch_id = None
     if kind == "ExtrudeFeature":
         if definition["profiles"] != {"type": "all"}:
@@ -142,7 +149,8 @@ def _describe(detail, sketches, params, positions):
     row = {"feature_id": detail["id"], "name": detail["name"], "kind": kind,
            "history_index": positions[detail["id"]], "sketch_id": sketch_id,
            "position": location, "operation": operation, "target": targets[0],
-           "warning": detail.get("warning"), "inputs": inputs}
+           "warning": detail.get("warning"), "inputs": inputs,
+           "placement_expressions": definition.get("base")}
     return key, row
 
 
@@ -178,6 +186,12 @@ def _runs(rows):
                         "proposal": ("review_native_rectangular_pattern" if primitive and contiguous and clean
                                      else "review_history_and_forge_capability"),
                         "count_policy": "fixed observed count; dynamic count not qualified",
+                        "forge_candidate": {
+                            "method": "body.rectangular_pattern",
+                            "seed_feature_id": members[0]["feature_id"],
+                            "count": len(members), "spacing": pitch,
+                            "direction": [int(i == axis) for i in range(3)],
+                        } if primitive and contiguous and clean else None,
                     })
                 start = max(start+1, end-1)
     return runs
