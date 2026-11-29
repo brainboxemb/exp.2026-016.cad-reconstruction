@@ -5,7 +5,9 @@ Canonical unfinished work on main. Completed measurements live in docs/results/,
 ## Deterministic reconstruction
 
 - #1: extend the qualified Wall Hook measurement baseline to independent surface/mesh equivalence checks and native parameter-edit tests. Do not equate exact baseline measurements with recovered editable design intent.
-- #5: qualify the current native Center Coupler and a historical larger Middle Coupler reference-mark candidate. Identify actual repeated marks and native pattern features by inspection; do not assume the two saves differ only in marking options. Preserve separate source pins, coverage reports, previews and Forge comparison outcomes. Extend generic arc/profile/extrusion/pattern mappings, with Wall Hook as regression gate. Report unsupported cases explicitly.
+- #5: keep all three deterministic baseline cases as regression gates. Add independent surface/mesh comparison with documented sampling/tolerance and identical camera settings; preserve output files and distinguish geometric agreement from feature-history agreement.
+- #5 / #3: use the marked historical Middle Coupler for the first controlled design-intent improvement. Identify repeated reference-cut and hole stacks by measured geometry, displacement, feature order and roles; distinguish these from the varying profiles of the seam-guide loft approximation. Generate small evidence-backed AI tasks only for unresolved semantic choices, not arithmetic. Compare a deterministic grouping proposal against manual Instant and local Ollama. Accept a change only after trusted Forge authoring, repeatable replay, geometric comparison and meaningful parameter-edit tests.
+- Keep the measured defaults and original native evidence immutable. Do not remove source warnings or infer an undocumented configuration relation merely to make generated code shorter. If a desired native pattern cannot be expressed with the pinned public Forge API, record the missing capability rather than emitting raw commands or inventing a workaround.
 
 ## Small AI tasks and provider comparison
 
