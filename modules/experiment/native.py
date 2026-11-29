@@ -10,6 +10,8 @@ from scpf.headless import run_document
 from converter import translate
 from compare import compare
 from prompt import prepare
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ai'))
+from tasks import write_tasks
 
 
 def inspect(native, folder):
@@ -28,6 +30,8 @@ def main():
         raise ValueError("Native baseline hash mismatch")
     version = check_version("solidcraft-cli")
     before = inspect(native, baseline)
+    tasks = write_tasks(before, folder / "ai/tasks")
+    print("AI_TASKS", json.dumps(tasks), flush=True)
     start = time.monotonic()
     source, mapping = translate(before)
     route = folder / "deterministic"

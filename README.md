@@ -27,3 +27,14 @@ python modules/local_ai/ask.py --model YOUR_LOCAL_MODEL --prompt build/wall-hook
 ```
 
 The response is a proposal only. Review any generated Python before running it; no AI-generated code is executed automatically. No model is downloaded by CI.
+
+## Small AI tasks
+
+See [provider and task design](docs/ai-providers.md). The native run also writes build/wall-hook/ai/tasks/*/task.json and prompt.md for bounded parameter-grouping questions. These are generated without calling AI. Select a provider and model in ai.yml and explicitly enable it. Example manual exchange:
+
+```sh
+# Paste a generated prompt.md into ChatGPT, then save its JSON reply.
+python modules/ai/ask.py --task build/wall-hook/ai/tasks/holefeature/task.json --reply reply.json --out build/manual-hole-proposal.json
+```
+
+For Ollama, set provider: ollama and a local model in ai.yml; omit --reply. The same validated output contract applies. One task per command, no automatic retries. See [Wall Hook results](docs/results/001-wall-hook.md) for the deterministic baseline.
