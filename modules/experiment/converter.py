@@ -2,6 +2,7 @@
 from math import isfinite, dist
 from profiles import emit, ProfileError
 from expressions import evaluate, ExpressionError
+from health import warning_kind
 
 
 class Unsupported(ValueError):
@@ -63,6 +64,7 @@ def translate(snapshot):
     fields, lines, mapped = [], [], []
     pending = {}
     sources = {}
+    source_warnings = []
     body = None
     component = None
 
@@ -91,8 +93,13 @@ def translate(snapshot):
 
     for item in history:
         detail = item["detail"]
-        if not detail or detail.get("suppressed") or detail.get("rolled_back") or detail.get("error") or detail.get("warning"):
-            raise Unsupported("Inactive or unhealthy feature")
+        if not detail or detail.get("suppressed") or detail.get("rolled_back") or detail.get("error") :
+            raise Unsupported("Inactive or erroneous feature")
+        warning = warning_kind(detail)
+        if warning:
+            if warning not in ("disconnected_join","empty_cut"):
+                raise Unsupported(f"Unknown warning at feature {detail['id']}: {warning}")
+            source_warnings.append({"id":detail["id"],"kind":warning,"message":detail["warning"]})
         d = detail["definition"]
         kind = detail["type_name"]
         if component is None:
@@ -230,7 +237,7 @@ def translate(snapshot):
         "from scpf import Sketch, Polygon2D, Cylinder, Cone, Anchor, Axis, Hole, CountersinkHole",
         "", "class Reconstructed:", *fields, "", "    def build(self):", *lines, "        return body", "", "Reconstructed()", ""
     ])
-    return source, {"mapped_feature_ids": mapped, "limitations": [
+    return source, {"mapped_feature_ids": mapped, "source_warnings": source_warnings, "limitations": [
         "Original constraints, expression dependencies and semantic parameter sharing are not reconstructed.",
         "Sketch coordinates and native edge picks are fixed; downstream edits are not qualified.",
         "Single body only; source component name and occurrence identity are not recovered."
