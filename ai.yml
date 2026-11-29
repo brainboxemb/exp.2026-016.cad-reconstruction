@@ -1,0 +1,10 @@
+# AI is opt-in. The deterministic experiment does not call any provider.
+ai:
+  enabled: false
+  provider: manual
+  model: "ChatGPT Instant"
+  temperature: 0
+  limits:
+    max_requests: 1
+    max_prompt_chars: 16000
+    allow_paid: false
