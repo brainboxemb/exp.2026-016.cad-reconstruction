@@ -1,5 +1,8 @@
 """Bounded deterministic translation of normalized native history to public SCPF."""
-from math import isfinite
+from math import isfinite, dist
+from profiles import emit, ProfileError
+from expressions import evaluate, ExpressionError
+from health import warning_kind
 
 
 class Unsupported(ValueError):
@@ -60,6 +63,8 @@ def translate(snapshot):
     sketches = {s["detail"]["id"]: s["detail"] for s in snapshot["sketches"]}
     fields, lines, mapped = [], [], []
     pending = {}
+    sources = {}
+    source_warnings = []
     body = None
     component = None
 
@@ -88,8 +93,13 @@ def translate(snapshot):
 
     for item in history:
         detail = item["detail"]
-        if not detail or detail.get("suppressed") or detail.get("rolled_back") or detail.get("error") or detail.get("warning"):
-            raise Unsupported("Inactive or unhealthy feature")
+        if not detail or detail.get("suppressed") or detail.get("rolled_back") or detail.get("error") :
+            raise Unsupported("Inactive or erroneous feature")
+        warning = warning_kind(detail)
+        if warning:
+            if warning not in ("disconnected_join","empty_cut"):
+                raise Unsupported(f"Unknown warning at feature {detail['id']}: {warning}")
+            source_warnings.append({"id":detail["id"],"kind":warning,"message":detail["warning"]})
         d = detail["definition"]
         kind = detail["type_name"]
         if component is None:
@@ -99,19 +109,45 @@ def translate(snapshot):
         if kind == "Sketch":
             s = sketches[detail["id"]]
             plane = d["plane"]
-            frames = {"XY": ([1,0,0],[0,1,0]), "XZ": ([1,0,0],[0,0,-1])}
-            if plane.get("type") != "origin" or plane.get("name") not in frames:
-                raise Unsupported("Only qualified origin-plane frames")
+            frames = {"XY": ([1,0,0],[0,1,0],2), "XZ": ([1,0,0],[0,0,-1],1)}
+            base = plane.get("base") if plane.get("type") == "offset" else plane
+            if not isinstance(base,dict) or base.get("type") != "origin" or base.get("name") not in frames:
+                raise Unsupported("Only principal origin/offset-plane frames")
             frame = s["world_plane"]
-            x, y = frames[plane["name"]]
-            if frame["origin"] != [0,0,0] or frame["x_dir"] != x or frame["y_dir"] != y:
+            name = base["name"]
+            x, y, axis = frames[name]
+            origin = [0,0,0]
+            offset = ""
+            if plane["type"] == "offset":
+                offset = ", offset=" + scalar(detail,"Offset")
+                native_offset = params[next(p["param"] for p in detail["inputs"] if p["label"]=="Offset")]["value"]
+                origin[axis] = native_offset
+                # The inspected frame is the actual kernel placement. Preserve its
+                # full precision rather than the rounded display parameter.
+                if abs(frame["origin"][axis]-native_offset)>1e-8:
+                    raise Unsupported("Offset differs from measured frame")
+                fields[-1] = fields[-1].split(" = ",1)[0] + " = " + repr(number(frame["origin"][axis]))
+                origin[axis] = frame["origin"][axis]
+            if dist(frame["origin"],origin)>1e-8 or frame["x_dir"] != x or frame["y_dir"] != y:
                 raise Unsupported("Unexpected native sketch frame")
-            pending[detail["id"]] = (detail, plane["name"], polygon(s))
+            variable = f"s{detail['id']}"
+            try:
+                if len(s["profiles"]) == 1 and not s["profiles"][0].get("holes") and all(c["type"]=="line" for c in s["curves"]):
+                    try:
+                        points=polygon(s)
+                        statements=[f"{variable}.add(Polygon2D({points!r}, plane={name!r}))"]
+                    except Unsupported:
+                        statements=emit(s,variable,name)
+                else:
+                    statements=emit(s,variable,name)
+            except ProfileError as exc:
+                raise Unsupported(f"Sketch {detail['id']}: {exc}") from exc
+            pending[detail["id"]] = (detail, name, offset, statements)
             continue
         if kind == "ExtrudeFeature":
             if d["profiles"] != {"type":"all"} or d["sketch"] not in pending:
                 raise Unsupported("Unsupported extrusion profile selection")
-            sk, plane, points = pending.pop(d["sketch"])
+            sk, plane, offset, statements = pending.pop(d["sketch"])
             if d["extent"]["direction"] not in ("positive", "negative", "symmetric"):
                 raise Unsupported("Unsupported extrusion direction")
             distance = scalar(detail, "Distance")
@@ -121,14 +157,14 @@ def translate(snapshot):
                 raise Unsupported("Unknown symmetric distance convention")
             if direction == "negative":
                 distance = "-" + distance
-            append(sk, f"with Sketch(name={sk['name']!r}, plane={plane!r}) as s{sk['id']}:\n"
-                       f"    s{sk['id']}.add(Polygon2D({points!r}, plane={plane!r}))")
+            append(sk, f"with Sketch(name={sk['name']!r}, plane={plane!r}{offset}) as s{sk['id']}:\n" + "\n".join("    "+stmt for stmt in statements))
             if d["operation"] == "new_body" and body is None and len(d["body_names"]) == 1:
                 body = d["body_names"][0]
                 append(detail, f"body = s{sk['id']}.extrude({distance}, sym={sym})")
-            elif d["operation"] == "cut":
+            elif d["operation"] in ("cut","join"):
                 target_ok(d)
-                append(detail, f"body = body - s{sk['id']}.extrude({distance}, sym={sym})")
+                op = "-" if d["operation"]=="cut" else "+"
+                append(detail, f"body = body {op} s{sk['id']}.extrude({distance}, sym={sym})")
             else:
                 raise Unsupported("Unsupported extrusion operation")
         elif kind in ("FilletFeature", "ChamferFeature"):
@@ -144,19 +180,41 @@ def translate(snapshot):
                 if "distance2" in d:
                     raise Unsupported("Asymmetric chamfer")
                 append(detail, f"body = body.chamfer({scalar(detail, 'Distance')}, edges={edges!r})")
-        elif kind == "CylinderFeature":
+        elif kind in ("CylinderFeature","ConeFeature"):
             target_ok(d)
-            if d["operation"] != "cut":
-                raise Unsupported("Only cylinder cuts")
+            if d["operation"] not in ("cut","join"):
+                raise Unsupported("Only primitive cuts and joins")
             axis = vector(d["axis"], 3)
             axes = {(1,0,0):("X","LEFT"), (0,1,0):("Y","FRONT"), (0,0,1):("Z","BOTTOM")}
             if axis not in axes:
                 raise Unsupported("Unsupported cylinder axis")
             a, anchor = axes[axis]
-            pos = vector(d["base"], 3)
+            try:
+                pos = vector([evaluate(v,params) for v in d["base"]],3)
+            except ExpressionError as exc:
+                raise Unsupported(f"Feature {detail['id']} placement: {exc}") from exc
             diameter, height = scalar(detail, "Radius", 2), scalar(detail, "Height")
             coords = ", ".join(repr(x) for x in pos)
-            append(detail, f"body = body - Cylinder(d={diameter}, h={height}, axis=Axis.{a}).at({coords}, anchor=Anchor.{anchor})")
+            constructor = "Cylinder"
+            extra = ""
+            if kind == "ConeFeature":
+                constructor = "Cone"
+                extra = ", top_d=" + scalar(detail,"Top radius",2)
+            variable = f"f{detail['id']}"
+            sources[detail["id"]] = variable
+            op = "-" if d["operation"]=="cut" else "+"
+            append(detail, f"{variable} = {constructor}(d={diameter}, h={height}{extra}, axis=Axis.{a}).at({coords}, anchor=Anchor.{anchor})\nbody = body {op} {variable}")
+        elif kind == "RectangularPatternFeature":
+            p = d["pattern"]
+            if p["type"]!="rectangular" or set(p)!={"type","count1","dir1","spacing1"} or not d["features"] or any(i not in sources for i in d["features"]):
+                raise Unsupported("Unsupported rectangular pattern source or dimensions")
+            count = evaluate(p["count1"],params)
+            if int(count)!=count or not 1<=count<=500:
+                raise Unsupported("Invalid native pattern count")
+            direction=vector(p["dir1"],3)
+            spacing=scalar(detail,"Spacing")
+            handles=", ".join(sources[i] for i in d["features"])
+            append(detail, f"body = body.rectangular_pattern(({handles},), count={int(count)}, spacing={spacing}, direction={direction!r})")
         elif kind == "HoleFeature":
             target_ok(d)
             pos, direction = vector(d["position"], 3), vector(d["direction"], 3)
@@ -182,10 +240,10 @@ def translate(snapshot):
         raise Unsupported("Assembly placement not supported")
     source = "\n".join([
         '"""Generated from native evidence; independent editable feature values, not recovered design intent."""',
-        "from scpf import Sketch, Polygon2D, Cylinder, Anchor, Axis, Hole, CountersinkHole",
+        "from scpf import Sketch, Polygon2D, Cylinder, Cone, Anchor, Axis, Hole, CountersinkHole",
         "", "class Reconstructed:", *fields, "", "    def build(self):", *lines, "        return body", "", "Reconstructed()", ""
     ])
-    return source, {"mapped_feature_ids": mapped, "limitations": [
+    return source, {"mapped_feature_ids": mapped, "source_warnings": source_warnings, "limitations": [
         "Original constraints, expression dependencies and semantic parameter sharing are not reconstructed.",
         "Sketch coordinates and native edge picks are fixed; downstream edits are not qualified.",
         "Single body only; source component name and occurrence identity are not recovered."

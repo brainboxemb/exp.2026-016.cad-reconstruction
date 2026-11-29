@@ -1,4 +1,7 @@
 """Measurement screening using the external CAD verification library."""
+from health import warning_inventory
+
+
 def compare(before, after):
     from cad_verification import compare_bounds, compare_scalar, compare_vector, VerificationFailure
     checks = []
@@ -26,6 +29,11 @@ def compare(before, after):
         record("face types", a["face_types"] == b["face_types"], a["face_types"], b["face_types"])
     types = lambda s: [x["summary"]["type"] for x in s["features"]]
     record("ordered feature types", types(before) == types(after), types(before), types(after))
+    source_warnings, candidate_warnings = warning_inventory(before), warning_inventory(after)
+    record("native warning inventory", source_warnings == candidate_warnings, source_warnings, candidate_warnings)
+    if len(before["bodies"]) == len(after["bodies"]) == 1:
+        a, b = before["bodies"][0]["kernel"]["shells"], after["bodies"][0]["kernel"]["shells"]
+        record("kernel shell count", a == b, a, b)
     return {"status": "pass" if all(c["pass"] for c in checks) else "different",
             "scope": "measurement and history screening; not full geometric equivalence",
             "checks": checks}
