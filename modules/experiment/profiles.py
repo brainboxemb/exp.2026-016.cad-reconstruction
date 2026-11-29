@@ -27,13 +27,13 @@ def regions(sketch):
     for constraint in sketch.get('constraints', []):
         if constraint.get('type') != 'point_on_curve':
             continue
-        ci, pi = constraint.get('c'), constraint.get('p')
+        ci, point_index = constraint.get('c'), constraint.get('p')
         points = sketch.get('points', [])
-        if type(ci) is not int or type(pi) is not int or not 0 <= ci < len(sketch['curves']) or not 0 <= pi < len(points):
+        if type(ci) is not int or type(point_index) is not int or not 0 <= ci < len(sketch['curves']) or not 0 <= point_index < len(points):
             raise ProfileError('Invalid native point-on-curve references')
         curve = sketch['curves'][ci]
-        if curve['type'] == 'arc' and points[pi].get('fixed'):
-            through_points.setdefault(curve['id'], []).append(point(points[pi]['at']))
+        if curve['type'] == 'arc' and points[point_index].get('fixed'):
+            through_points.setdefault(curve['id'], []).append(point(points[point_index]['at']))
     result = []
     for p in profiles:
         ids = p["curves"]
