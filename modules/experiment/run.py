@@ -46,7 +46,8 @@ def main():
     if hasattr(os,"getuid"):
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     command += [image, "sh", "-ec",
-        'python -m pip install --target /tmp/recon /output/wheels/*.whl && '
+        'python -m pip install --target /tmp/recon /output/wheels/*.whl rtree==1.4.1 && '
+        'PYTHONPATH=/tmp/recon python -m unittest discover -s /project/tests/native -v && '
         'status=0; for name do PYTHONPATH=/tmp/recon python /project/modules/experiment/native.py "/output/$name" "/output/$name/case.json" || status=1; done; exit $status',
         "reconstruction", *selected]
     subprocess.run(command, check=True)

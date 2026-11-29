@@ -10,6 +10,7 @@ from scpf.headless import run_document
 from converter import translate, Unsupported
 from coverage import summarize
 from compare import compare
+from surface import measure
 from prompt import prepare
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ai'))
 from tasks import write_tasks
@@ -70,6 +71,12 @@ def main():
     if sha256(native) != case["sha256"]:
         raise RuntimeError("Baseline changed")
     print("RECONSTRUCTION_RESULT", json.dumps(comparison), flush=True)
+    if comparison["status"] == "pass":
+        surface = measure(baseline, route, run_cli)
+        write_json(route / "surface-comparison.json", surface)
+        print("SURFACE_RESULT", case["id"], json.dumps({k:surface[k] for k in ("status","source_to_candidate","candidate_to_source")}), flush=True)
+        if sha256(native) != case["sha256"]:
+            raise RuntimeError("Baseline changed during mesh export")
     if comparison["status"] == "blocked" or (case.get("mode","gate") == "gate" and comparison["status"] != "pass"):
         raise SystemExit(1)
 

@@ -42,3 +42,5 @@ For Ollama, set provider: ollama and a local model in ai.yml; omit --reply. The 
 ## Multiple native cases
 
 The default experiment includes Wall Hook, Center Coupler and historical Middle Coupler with reference markings (all required measurement passes). `python modules/experiment/run.py --case center-coupler` selects one case. Use a fresh build directory. Each case has an immutable catalog source and verified hash in cases/. The historical save has confirmed reference markings, but is not a proven same-model toggle pair. See [Coupler baseline results](docs/results/002-couplers.md). Read coverage.json and deterministic/comparison.json for actual evidence; Any unsupported or different result for a qualified case fails the gate.
+
+Each passing native reconstruction now exports baseline/model.stl and deterministic/model.stl with the same chord tolerance. Read deterministic/surface-comparison.json for independent bidirectional point-to-triangle distances. This additional sampled test is experimental and separately reported; native history checks remain required. See [design](docs/design.md) for tolerances and limitations.
